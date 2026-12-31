@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Golden gypsophila</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: system-ui, sans-serif; }
+  body { --ink: #ffe6bd; --back: #241a0c; } canvas { display: block; touch-action: none; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }</script>
+</head>
+<body>
+<script type="module">
+// Golden gypsophila (baby's breath) in a glass vase. It grows, opens, bends when you touch it and drops a few flowers.
+// Three kinds of light, and an ending where all 5,780 flowers leave the branches and write one word.
+// Made with code by @aliparas122. Based on "Golden gypsophila" by @arpita_techai.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { credit, line, card, button, chime, whoosh, ease, clamp, dotsOf, words, fonts, onTap, filming } from './kit/kit.js';
+await fonts; credit();
+
+// ---------------------------------------------------------------- settings
+const FLOWER_COLOURS = [0xffffff, 0xfff4f8, 0xf6b8cf, 0xf09ab8, 0xc9a8f0, 0xb08ee8];   // white, blush, pink, lilac
+const STEM_HEIGHT = 2.2;        // how tall the main stem is
+const BRANCHES = 34;            // branches coming off the stem
+const FLOWERS_PER_TIP = 34;     // tiny flowers at the end of each twig
+const GROW_TIME = 4.5;          // seconds for the stem and branches to grow
+const BLOOM_TIME = 3.0;         // seconds for the flowers to open, bottom to top
+const WORD = 'always';          // what the flowers write at the end
+const NOTES = ['Everyone looks at the roses.\nI always looked at these.', 'They call it baby\'s breath.\nIt means love that stays.', 'They dry, and still\nthey do not fall apart.', 'Small things, a lot of them.\nThat is how you love me.'];
+const LIGHTS = [                // sun, sky fill, dust, background glow
+  { name: 'golden hour', sun: 0xffc98a, fill: 0xb8b0e0, dust: 0xffcf8a, glow: 0x2a1706 }, { name: 'moonlight', sun: 0xa9c4ff, fill: 0x5a6ab8, dust: 0xbfd4ff, glow: 0x0a1330 }, { name: 'first light', sun: 0xffa6a0, fill: 0xd0a0e0, dust: 0xffc4c8, glow: 0x2c0f1e }];
+
+// ---------------------------------------------------------------- scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x000000);
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 100);
+const far = () => Math.max(6.2, 4.9 / Math.min(1.2, innerWidth / innerHeight)); camera.position.set(0, 1.9, far());
+const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 1.55, 0); controls.enableDamping = true; controls.maxPolarAngle = 1.6; controls.minDistance = 2; controls.maxDistance = 14;
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.5, 0.75));
+composer.addPass(new OutputPass());
+let was = far(); addEventListener('resize', () => { const f = far(); camera.position.sub(controls.target).multiplyScalar(f / was).add(controls.target); was = f; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+
+// one warm light from the left (it makes the golden rim), a faint cool fill so the dark side is not empty
+const sun = new THREE.DirectionalLight(LIGHTS[0].sun, 2.6); sun.position.set(-5, 2.5, 1.5); scene.add(sun);
+const fill = new THREE.HemisphereLight(LIGHTS[0].fill, 0x000000, 0.55); scene.add(fill);
+const glowMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: new THREE.Color(LIGHTS[0].glow) } }, vertexShader: 'varying vec2 u; void main(){ u = uv - .5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 u; uniform vec3 c; void main(){ gl_FragColor = vec4(c * exp(-dot(u, u) * 13.) * 1.5, 1.); }', blending: THREE.AdditiveBlending });
+const wall = new THREE.Mesh(new THREE.PlaneGeometry(14, 11), glowMat); wall.position.set(0, 2, -4); scene.add(wall);
+
+// glossy black floor: a mirror, with a dark veil on top so the reflection fades
+const mirror = new Reflector(new THREE.CircleGeometry(8, 64), { textureWidth: innerWidth, textureHeight: innerHeight, color: 0x777777 });
+mirror.rotation.x = -Math.PI / 2; scene.add(mirror);
+const veil = new THREE.Mesh(new THREE.CircleGeometry(8, 64), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 }));
+veil.rotation.x = -Math.PI / 2; veil.position.y = 0.002; scene.add(veil);
+
+// ---------------------------------------------------------------- the plant
+const plant = new THREE.Group(); scene.add(plant);
+const stemMat = new THREE.MeshStandardMaterial({ color: 0x5f8f4a, roughness: 0.6 });
+const U = { uT: { value: 0 }, uBend: { value: new THREE.Vector2() }, uFly: { value: 0 } };       // time, how far your hand bends it, the ending
+const BEND = `uniform float uT, uFly; uniform vec2 uBend; vec3 bend(vec3 p){ float h = max(0., p.y - .55) * .5; h *= h; vec2 w = vec2(sin(uT * .9 + p.y * 1.4 + p.x * 2.), cos(uT * .7 + p.x * 2. + p.y)) * .035; p.xz += (uBend + w) * h; p.y -= dot(uBend, uBend) * h * .22; return p; }`;
+stemMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace('void main() {', BEND + 'void main() {').replace('#include <begin_vertex>', 'vec3 transformed = bend(position);'); };
+const growing = [];   // every stem/branch: its mesh, when it starts growing, how long it takes
+function tube(points, radius, start, dur) {
+  const path = new THREE.CatmullRomCurve3(points), geo = new THREE.TubeGeometry(path, 40, radius, 6, false);
+  const mesh = new THREE.Mesh(geo, stemMat); mesh.geometry.setDrawRange(0, 0); plant.add(mesh);
+  growing.push({ mesh, start, dur, total: geo.index.count }); return path;
+}
+const stem = tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.03, STEM_HEIGHT * 0.5, 0.02), new THREE.Vector3(-0.02, STEM_HEIGHT, 0)], 0.018, 0, GROW_TIME * 0.45);
+
+// a tiny five-petal flower, used thousands of times (instancing)
+const petal = new THREE.Shape(); for (let i = 0; i <= 50; i++) { const a = i / 50 * Math.PI * 2, r = 0.5 + 0.5 * Math.abs(Math.cos(a * 2.5)); petal.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+const flowerGeo = new THREE.ShapeGeometry(petal); flowerGeo.scale(0.026, 0.026, 0.026);
+const flowers = []; const tips = [];
+for (let b = 0; b < BRANCHES; b++) {
+  const u = b / (BRANCHES - 1), y = STEM_HEIGHT * (0.45 + 0.5 * u), ang = b * 2.399;
+  const len = 0.9 * (1 - u * 0.55) * (0.8 + Math.random() * 0.4), dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
+  const p0 = stem.getPoint(y / STEM_HEIGHT), start = GROW_TIME * (0.3 + 0.5 * u);
+  const p1 = p0.clone().addScaledVector(dir, len * 0.5).add(new THREE.Vector3(0, len * 0.55, 0));
+  const p2 = p0.clone().addScaledVector(dir, len).add(new THREE.Vector3(0, len * 0.75, 0));
+  tube([p0, p1, p2], 0.007, start, GROW_TIME * 0.3);
+  for (let k = 0; k < 5; k++) {   // twigs at the end of each branch, each with a little cloud of flowers
+    const tip = p2.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.35, Math.random() * 0.25, (Math.random() - 0.5) * 0.35));
+    tube([p1.clone().lerp(p2, 0.6), tip], 0.0035, start + GROW_TIME * 0.25, GROW_TIME * 0.15);
+    tips.push(tip);
+  }
+}
+for (const tip of tips) for (let f = 0; f < FLOWERS_PER_TIP; f++) {
+  const p = tip.clone().add(new THREE.Vector3().randomDirection().multiplyScalar(Math.random() * 0.13));
+  flowers.push({ p, open: GROW_TIME + BLOOM_TIME * (p.y / (STEM_HEIGHT * 1.9)) + Math.random() * 0.5, s: 0.7 + Math.random() * 0.6,
+    rot: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6), c: FLOWER_COLOURS[Math.floor(Math.random() * FLOWER_COLOURS.length)] });
+}
+const flowerMat = new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide, emissive: 0x2a2028, emissiveIntensity: 0.6 }), COUNT = flowers.length;
+const openAt = new Float32Array(COUNT), dropAt = new Float32Array(COUNT).fill(-99), goalAt = new Float32Array(COUNT * 3);
+flowers.forEach((f, i) => { openAt[i] = f.open; }); dotsOf(words([WORD, 430]), COUNT).forEach(([x, y], i) => goalAt.set([x * 2.75, 2.05 + y * 2.75, .3 + Math.random() * .06], i * 3));
+flowerGeo.setAttribute('aOpen', new THREE.InstancedBufferAttribute(openAt, 1)); flowerGeo.setAttribute('aDrop', new THREE.InstancedBufferAttribute(dropAt, 1)); flowerGeo.setAttribute('aGoal', new THREE.InstancedBufferAttribute(goalAt, 3));
+flowerMat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aOpen, aDrop; attribute vec3 aGoal;' + BEND + 'void main() {').replace('#include <project_vertex>', `
+  float n = fract(aOpen * 137.31), k = clamp((uT - aOpen) / .6, 0., 1.), size = 1. - pow(1. - k, 3.), a = uT - aDrop; vec3 c = bend(instanceMatrix[3].xyz);
+  if (a > 0. && a < 9.) { float land = max(.012, c.y - .42 * a * a * (.6 + n * .5)); float air = min(1., (c.y - land)); c.xz += vec2(sin(a * 3. + n * 9.), cos(a * 2.6 + n * 9.)) * .10 * air + vec2(n - .5, fract(n * 7.) - .5) * .9 * air; c.y = land; size *= a > 7. ? smoothstep(8., 9., a) * step(8., a) + (1. - smoothstep(7., 7.6, a)) : 1.; if (a > 7.8) c = bend(instanceMatrix[3].xyz); }
+  float f = clamp(uFly * 1.8 - n * .8, 0., 1.); f = f * f * (3. - 2. * f); c = mix(c, aGoal, f); float up = sin(f * 3.14159); c += vec3(cos(n * 44. + f * 7.) * .75, up * .35, sin(n * 44. + f * 7.) * .75) * up;
+  vec4 mvPosition = modelViewMatrix * vec4(c + mat3(instanceMatrix) * transformed * max(size, .0001) * mix(1., .82, f), 1.); gl_Position = projectionMatrix * mvPosition;`); };
+const bloomMesh = new THREE.InstancedMesh(flowerGeo, flowerMat, COUNT); bloomMesh.frustumCulled = false;
+{ const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(); flowers.forEach((f, i) => { q.setFromEuler(f.rot); m.compose(f.p, q, one.setScalar(f.s)); bloomMesh.setMatrixAt(i, m); }); }
+flowers.forEach((f, i) => bloomMesh.setColorAt(i, new THREE.Color(f.c))); plant.add(bloomMesh);
+
+// ---------------------------------------------------------------- the glass vase and its water
+{
+  const prof = [[0, .02], [.20, .02], [.235, .06], [.25, .2], [.23, .42], [.17, .62], [.15, .74], [.19, .84]].map(([x, y]) => new THREE.Vector2(x, y)), smooth = new THREE.SplineCurve(prof).getPoints(50);
+  const glass = new THREE.Mesh(new THREE.LatheGeometry(smooth, 72), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: sun.color } },
+    vertexShader: 'varying vec3 n, e, w; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); e = normalize(-m.xyz); w = position; gl_Position = projectionMatrix * m; }',
+    fragmentShader: `varying vec3 n, e, w; uniform vec3 c; void main(){ float f = 1. - abs(dot(normalize(n), normalize(e))); vec3 r = reflect(-e, normalize(n)); float win = smoothstep(.55, .62, -r.x) * smoothstep(.80, .74, -r.x) * smoothstep(-.35, -.2, r.y) * smoothstep(.6, .45, r.y);
+      float rim = smoothstep(.83, .845, w.y); gl_FragColor = vec4(c * (pow(f, 2.6) * .55 + .018 + win * .5 + rim * .4), 1.); }` }));
+  const water = new THREE.Mesh(new THREE.LatheGeometry(smooth.filter(v => v.y < .56).map(v => new THREE.Vector2(v.x * .95, v.y)).concat(new THREE.Vector2(0, .555)), 64), new THREE.MeshStandardMaterial({ color: 0x8fb0a8, transparent: true, opacity: .16, roughness: .05, depthWrite: false, side: THREE.DoubleSide }));
+  scene.add(water, glass);
+}
+
+// ---------------------------------------------------------------- golden pollen, rising from the lit side once it is in bloom
+const NP = 400, pollenPos = new Float32Array(NP * 3), pollen = [];
+for (let i = 0; i < NP; i++) pollen.push({ x: -0.9 + Math.random() * 0.8, y: 1.6 + Math.random() * 1.6, z: (Math.random() - 0.5) * 1.2, v: 0.1 + Math.random() * 0.25, life: 2 + Math.random() * 3, born: Math.random() * 5 });
+const pollenGeo = new THREE.BufferGeometry(); pollenGeo.setAttribute('position', new THREE.BufferAttribute(pollenPos, 3));
+const dot = document.createElement('canvas'); dot.width = dot.height = 32; const dx = dot.getContext('2d'); const dg = dx.createRadialGradient(16, 16, 0, 16, 16, 16);
+dg.addColorStop(0, 'rgba(255,255,255,1)'); dg.addColorStop(1, 'rgba(255,255,255,0)'); dx.fillStyle = dg; dx.fillRect(0, 0, 32, 32);
+const pollenMat = new THREE.PointsMaterial({ size: 0.04, map: new THREE.CanvasTexture(dot), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+scene.add(new THREE.Points(pollenGeo, pollenMat));
+
+// ---------------------------------------------------------------- your hand
+let t0 = performance.now(), flyAt = -1, mood = 0, said = 0, last = 0; const now = () => (performance.now() - t0) / 1000, done = GROW_TIME + BLOOM_TIME;
+const push = new THREE.Vector2(), speed = new THREE.Vector2(), ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), at = new THREE.Vector3(); let hx = 0;
+const shed = n => { const t = U.uT.value; for (let i = 0; i < n; i++) dropAt[Math.random() * COUNT | 0] = t + Math.random() * .9; flowerGeo.attributes.aDrop.needsUpdate = true; };
+addEventListener('pointermove', e => { const d = e.clientX - hx; hx = e.clientX; if (flyAt < 0 && Math.abs(d) < 160 && !e.buttons) speed.x += d * .012; });
+function shake(x) { if (flyAt >= 0 || now() < done) return; speed.x += (x < innerWidth / 2 ? 1 : -1) * 5; speed.y += 1.6; shed(130); [7, 6, 4, 2, 4].forEach((n, i) => chime(n + said, .4, i * .08)); card('', NOTES[said++ % NOTES.length]); }
+function setLight(i) { mood = i % LIGHTS.length; chime(mood * 2 + 1, .5); chime(mood * 2 + 5, .3, .12); }
+const again = () => { t0 = performance.now(); flyAt = -1; plant.rotation.y = 0; dropAt.fill(-99); flowerGeo.attributes.aDrop.needsUpdate = true; card(); line(filming ? '' : 'Touch the branches', { size: 32, at: '5%', hold: 12 }); };
+const write = () => { if (flyAt >= 0 || now() < done) return; flyAt = now(); card(); line(''); whoosh(.35, 2.2, 260, 2000); for (let i = 0; i < 13; i++) chime(i, .35, i * .15); };
+onTap(renderer.domElement, x => shake(x)); button('Grow it again', again); button('Change the light', () => setLight(mood + 1)); button('Let them speak', write); again();
+window.site = { again, shake, setLight, write, controls };
+
+// ---------------------------------------------------------------- animate
+const want = { sun: new THREE.Color(), fill: new THREE.Color(), dust: new THREE.Color(), glow: new THREE.Color() };
+renderer.setAnimationLoop(() => {
+  const t = now(), dt = Math.min(.05, Math.max(0, performance.now() / 1000 - last)); last = performance.now() / 1000; U.uT.value = t; const L = LIGHTS[mood], c = Math.min(1, dt * 1.6);
+  sun.color.lerp(want.sun.set(L.sun), c); fill.color.lerp(want.fill.set(L.fill), c); pollenMat.color.lerp(want.dust.set(L.dust), c); glowMat.uniforms.c.value.lerp(want.glow.set(L.glow), c);
+  speed.addScaledVector(push, -34 * dt).multiplyScalar(Math.exp(-2.6 * dt)); push.addScaledVector(speed, dt); const a = -plant.rotation.y; U.uBend.value.set(push.x * Math.cos(a) - push.y * Math.sin(a), push.x * Math.sin(a) + push.y * Math.cos(a)).multiplyScalar(.9);
+  for (const g of growing) { const k = Math.min(1, Math.max(0, (t - g.start) / g.dur)); g.mesh.geometry.setDrawRange(0, Math.floor(g.total * k / 6) * 6); }
+  stemMat.transparent = flyAt >= 0; stemMat.opacity = 1 - .84 * ease(U.uFly.value * 1.3);
+  U.uFly.value = flyAt < 0 ? 0 : clamp((t - flyAt) / 4.2);
+  if (t > done && flyAt < 0) plant.rotation.y += dt * .22;                                   // the slow 360 degree turn
+  if (flyAt >= 0) { const face = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z); let d = (face - plant.rotation.y) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; plant.rotation.y += d * Math.min(1, dt * 2.4); }
+  pollenMat.opacity = Math.min(0.9, Math.max(0, (t - done + 0.5) / 1.5));
+  pollen.forEach((p, i) => { const a = ((t - p.born) % p.life + p.life) % p.life; pollenPos.set([p.x * 1.6 + .6 * (i % 2) + Math.sin(a * 2 + i) * 0.05, p.y - .4 + a * p.v, p.z], i * 3); });
+  pollenGeo.attributes.position.needsUpdate = true;
+  controls.update(); composer.render();
+});
+</script>
+</body>
+</html>
