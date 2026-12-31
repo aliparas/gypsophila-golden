@@ -1,6 +1,6 @@
 {
   "name": "gypsophila-golden",
   "private": true,
-  "description": "Golden gypsophila (baby's breath): a stem grows, branches split, tiny flowers bloom bottom to top in one golden light, reflected on a black floor. By @arpita_techai",
+  "description": "Golden gypsophila (baby's breath): a stem grows, branches split, tiny flowers bloom bottom to top in one golden light, reflected on a black floor.",
   "scripts": { "start": "node server.mjs" }
 }

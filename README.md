@@ -4,7 +4,7 @@
 
 A bunch of gypsophila (baby's breath) grown in code. A stem rises out of a glossy black floor, branches split off it, and thousands of tiny pink, lilac and white flowers open from the bottom up. One warm golden light comes from the left, the floor reflects everything, golden pollen drifts up, and the bunch slowly turns all the way round.
 
-Made by **[@arpita_techai](https://instagram.com/arpita_techai)**.
+Made with code by **[@aliparas122](https://instagram.com/aliparas122)**.
 
 ## Run it
 You need **Node.js** (https://nodejs.org).
@@ -25,11 +25,6 @@ No Node.js? In VS Code, install the **Live Server** extension, right-click `inde
 - Slower or faster growing: change `GROW_TIME` and `BLOOM_TIME`.
 - The colour of the light: change `LIGHT_COLOUR` (try `0xffffff` for moonlight or `0xff7aa8` for pink).
 
----
-
-Want one made for someone special, with their name or your message in it? Custom reels on request: DM [@arpita_techai](https://instagram.com/arpita_techai) or use the collab email in my bio.
-
-<!-- upgrade by @aliparas122 -->
 ## What this version adds
 
 Upgraded with code by **@aliparas122**: a vase, stems that bend when touched, small lights, gift tags and a word made of flowers.
